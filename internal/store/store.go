@@ -50,6 +50,13 @@ type State struct {
 	Limit     int       `json:"limit"` // 抓取时的数量上限，用于判断配置调大后是否需要重新抓取
 	UpdatedAt time.Time `json:"updated_at"`
 	Items     []Item    `json:"items"`
+	Retired   []Retired `json:"retired,omitempty"` // 已下榜、等待从图床删除的图片
+}
+
+// Retired 是一张已下榜的图片。
+type Retired struct {
+	Image Ref       `json:"image"`
+	At    time.Time `json:"at"`
 }
 
 // Store 管理数据目录。

@@ -17,9 +17,17 @@ type Host interface {
 	Name() string
 	// Upload 上传图片，返回值会作为 store.Ref 的 Value 保存。
 	Upload(ctx context.Context, name string, data []byte) (string, error)
+	// Valid 判断以前 Upload 的返回值现在是否仍然可用。返回 false 时图片会被重新上传。
+	Valid(value string) bool
 }
 
-// PermanentError 表示重试也不会成功的错误，例如 token 无效。
+// Remover 由需要主动清理过期图片的图床实现。
+type Remover interface {
+	// Remove 删除以前上传的图片，value 是 Upload 的返回值。图片不存在时不算错误。
+	Remove(ctx context.Context, value string) error
+}
+
+// PermanentError 表示重试也不会成功的错误，例如密钥无效。
 type PermanentError struct{ Err error }
 
 func (e *PermanentError) Error() string { return e.Err.Error() }
@@ -32,8 +40,12 @@ func New(cfg *config.Config, st *store.Store) ([]Host, error) {
 		switch name {
 		case config.HostLocal:
 			hosts = append(hosts, &Local{store: st})
-		case config.HostSee:
-			hosts = append(hosts, NewSee(cfg.SeeToken))
+		case config.HostS3:
+			host, err := NewS3(cfg.S3)
+			if err != nil {
+				return nil, fmt.Errorf("初始化 s3 图床: %w", err)
+			}
+			hosts = append(hosts, host)
 		default:
 			return nil, fmt.Errorf("未知图床 %q", name)
 		}
@@ -51,3 +63,6 @@ func (*Local) Name() string { return config.HostLocal }
 func (l *Local) Upload(_ context.Context, name string, data []byte) (string, error) {
 	return name, l.store.SaveImage(name, data)
 }
+
+// Valid 实现 Host。
+func (l *Local) Valid(name string) bool { return l.store.HasImage(name) }

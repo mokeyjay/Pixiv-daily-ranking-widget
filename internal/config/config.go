@@ -19,7 +19,7 @@ const MaxLimit = 500
 // 支持的图床名称。
 const (
 	HostLocal = "local"
-	HostSee   = "see"
+	HostS3    = "s3"
 )
 
 // Config 是程序的全部配置。
@@ -36,14 +36,28 @@ type Config struct {
 	Compress        bool          // 是否压缩缩略图
 	ClearOverdue    bool          // 是否清理过期图片
 	ImageHosting    []string      // 按优先级排列的图床
-	SeeToken        string        // S.EE 图床的 API token
+	S3              S3            // 对象存储图床
 	HeaderScript    string        // 插入页面 <head> 的 js
 	LogLevel        slog.Level    // 日志级别
+}
+
+// S3 是兼容 S3 协议的对象存储的配置。
+type S3 struct {
+	Endpoint  *url.URL // 接口地址
+	Region    string   // 区域，留空时自动获取
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	PublicURL string // 图片的公开访问地址，以 / 结尾
+	Prefix    string // 对象名前缀，非空时以 / 结尾
+	Style     string // 寻址方式：auto、path、virtual
 }
 
 var (
 	// 背景色会原样写入 CSS，因此只放行颜色值会用到的字符。
 	colorPattern = regexp.MustCompile(`^[#a-zA-Z0-9(),.%/ -]{1,100}$`)
+
+	s3PrefixPattern = regexp.MustCompile(`^[0-9A-Za-z_-]+(/[0-9A-Za-z_-]+)*$`)
 
 	// 旧版本支持、但已经失效的图床。单独列出以便给出明确的报错。
 	removedHosts = []string{"58", "fifty-eight", "chkaja", "catbox", "tietuku", "riyugo", "smms"}
@@ -66,7 +80,6 @@ func Load(getenv func(string) string) (*Config, error) {
 		Compress:        l.boolean("COMPRESS", true),
 		ClearOverdue:    l.boolean("CLEAR_OVERDUE", true),
 		ImageHosting:    l.list("IMAGE_HOSTING", []string{HostLocal}),
-		SeeToken:        l.str("SEE_TOKEN", ""),
 		HeaderScript:    l.str("HEADER_SCRIPT", ""),
 		LogLevel:        l.logLevel("LOG_LEVEL"),
 	}
@@ -83,14 +96,12 @@ func Load(getenv func(string) string) (*Config, error) {
 	for _, host := range c.ImageHosting {
 		switch {
 		case host == HostLocal:
-		case host == HostSee:
-			if c.SeeToken == "" {
-				l.fail("SEE_TOKEN", "启用 see 图床时必填")
-			}
+		case host == HostS3:
+			c.S3 = l.s3()
 		case slices.Contains(removedHosts, host):
-			l.fail("IMAGE_HOSTING", fmt.Sprintf("图床 %s 已失效并被移除，可用图床：local、see", host))
+			l.fail("IMAGE_HOSTING", fmt.Sprintf("图床 %s 已失效并被移除，可用图床：local、s3", host))
 		default:
-			l.fail("IMAGE_HOSTING", fmt.Sprintf("未知图床 %q，可用图床：local、see", host))
+			l.fail("IMAGE_HOSTING", fmt.Sprintf("未知图床 %q，可用图床：local、s3", host))
 		}
 	}
 
@@ -191,6 +202,45 @@ func (l *loader) proxy(name string) *url.URL {
 		return nil
 	}
 	return u
+}
+
+func (l *loader) s3() S3 {
+	required := func(name string) string {
+		v := l.str(name, "")
+		if v == "" {
+			l.fail(name, "启用 s3 图床时必填")
+		}
+		return v
+	}
+	c := S3{
+		Region:    l.str("S3_REGION", ""),
+		Bucket:    required("S3_BUCKET"),
+		AccessKey: required("S3_ACCESS_KEY"),
+		SecretKey: required("S3_SECRET_KEY"),
+		Prefix:    strings.Trim(l.str("S3_PREFIX", "pixiv"), "/"),
+		Style:     l.str("S3_ADDRESSING_STYLE", "auto"),
+	}
+	if required("S3_ENDPOINT") != "" {
+		if endpoint := l.baseURL("S3_ENDPOINT"); endpoint != "" {
+			c.Endpoint, _ = url.Parse(endpoint)
+			if c.Endpoint.Path != "/" {
+				l.fail("S3_ENDPOINT", "不能包含路径，bucket 请填写在 S3_BUCKET 中")
+			}
+		}
+	}
+	if required("S3_PUBLIC_URL") != "" {
+		c.PublicURL = l.baseURL("S3_PUBLIC_URL")
+	}
+	if c.Prefix != "" {
+		if !s3PrefixPattern.MatchString(c.Prefix) {
+			l.fail("S3_PREFIX", "只能包含字母、数字、下划线、连字符和 /")
+		}
+		c.Prefix += "/"
+	}
+	if !slices.Contains([]string{"auto", "path", "virtual"}, c.Style) {
+		l.fail("S3_ADDRESSING_STYLE", "必须为 auto、path 或 virtual")
+	}
+	return c
 }
 
 func (l *loader) logLevel(name string) slog.Level {

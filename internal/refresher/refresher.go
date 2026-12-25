@@ -19,12 +19,13 @@ import (
 )
 
 const (
-	concurrency       = 4                // 同时处理的图片数量
-	attempts          = 3                // 单个操作的最大尝试次数
-	hostFailureLimit  = 3                // 图床连续失败多少次后，本轮不再使用
-	runTimeout        = 30 * time.Minute // 单轮刷新的时间上限，避免意外卡死
-	progressSaveEvery = 10               // 每上传多少张图片保存一次进度
-	imageGracePeriod  = 24 * time.Hour   // 图片下榜后的保留时间，照顾仍打开着的旧页面
+	concurrency       = 4                  // 同时处理的图片数量
+	attempts          = 3                  // 单个操作的最大尝试次数
+	hostFailureLimit  = 3                  // 图床连续失败多少次后，本轮不再使用
+	runTimeout        = 30 * time.Minute   // 单轮刷新的时间上限，避免意外卡死
+	progressSaveEvery = 10                 // 每上传多少张图片保存一次进度
+	imageGracePeriod  = 24 * time.Hour     // 图片下榜后的保留时间，照顾仍打开着的旧页面
+	retiredMaxAge     = 7 * 24 * time.Hour // 下榜图片持续无法删除时，超过此时间便放弃
 	minBackoff        = time.Minute
 	maxBackoff        = time.Hour
 )
@@ -129,13 +130,14 @@ func (r *Refresher) Run(ctx context.Context) (err error) {
 		return err
 	}
 	next.UpdatedAt = r.now()
+	next.Retired = r.retire(ctx, old, next)
 	if err := r.store.SaveState(next); err != nil {
 		return fmt.Errorf("保存排行榜: %w", err)
 	}
 	r.store.ClearProgress()
 	slog.Info("排行榜已更新", "date", next.Date, "count", len(next.Items), "missing", missing)
 
-	r.clean(old, next)
+	r.cleanLocal(old, next)
 
 	if missing > 0 {
 		return fmt.Errorf("有 %d 张图片未能托管，暂时使用反代地址", missing)
@@ -208,20 +210,20 @@ func (r *Refresher) reuseImages(old, next *store.State) {
 		item := &next.Items[i]
 		if ref := known[item.SourceURL]; r.usable(ref) {
 			item.Image = ref
-		} else if ref := (store.Ref{Host: config.HostLocal, Value: imageName(item.SourceURL)}); r.hosts[0].Name() == config.HostLocal && r.usable(ref) {
-			item.Image = ref
+		} else if first := r.hosts[0]; first.Name() == config.HostLocal && first.Valid(imageName(item.SourceURL)) {
+			item.Image = store.Ref{Host: first.Name(), Value: imageName(item.SourceURL)}
 		}
 	}
 }
 
-// usable 判断图片是否仍然可用：所在图床仍处于启用状态，且本地文件没有丢失。
+// usable 判断图片是否仍然可用：所在图床仍处于启用状态，且图床认可它。
 func (r *Refresher) usable(ref store.Ref) bool {
 	if ref.Value == "" {
 		return false
 	}
 	for _, host := range r.hosts {
 		if host.Name() == ref.Host {
-			return ref.Host != config.HostLocal || r.store.HasImage(ref.Value)
+			return host.Valid(ref.Value)
 		}
 	}
 	return false
@@ -361,8 +363,70 @@ func permanent(err error) bool {
 	return ok && (status.Code == 403 || status.Code == 404)
 }
 
-// clean 清理下榜的图片。先刷新刚下榜图片的修改时间，使保留期从现在开始计算。
-func (r *Refresher) clean(old, next *store.State) {
+// retire 登记刚下榜的图片，并从图床删除保留期已过的图片，返回仍需等待的部分。
+//
+// 只处理本程序自己上传过的图片，不会遍历图床，因此不会误删其他文件。
+func (r *Refresher) retire(ctx context.Context, old, next *store.State) []store.Retired {
+	if !r.cfg.ClearOverdue {
+		return nil
+	}
+	removers := map[string]imagehost.Remover{}
+	for _, host := range r.hosts {
+		if remover, ok := host.(imagehost.Remover); ok {
+			removers[host.Name()] = remover
+		}
+	}
+
+	seen := map[store.Ref]bool{}
+	for _, item := range next.Items {
+		seen[item.Image] = true
+	}
+	var candidates []store.Retired
+	add := func(image store.Ref, at time.Time) {
+		// 图床已停用，或地址不属于当前配置时，没有办法也不应该去删除
+		if removers[image.Host] != nil && !seen[image] && r.usable(image) {
+			seen[image] = true
+			candidates = append(candidates, store.Retired{Image: image, At: at})
+		}
+	}
+	if old != nil {
+		for _, retired := range old.Retired {
+			add(retired.Image, retired.At)
+		}
+		for _, item := range old.Items {
+			add(item.Image, r.now())
+		}
+	}
+	// 上一轮中断前已经上传、但这一轮不再需要的图片
+	for _, image := range r.store.Progress() {
+		add(image, r.now())
+	}
+
+	var waiting []store.Retired
+	removed := 0
+	for _, retired := range candidates {
+		age := r.now().Sub(retired.At)
+		if age < imageGracePeriod {
+			waiting = append(waiting, retired)
+			continue
+		}
+		if err := removers[retired.Image.Host].Remove(ctx, retired.Image.Value); err != nil {
+			slog.Warn("删除过期图片失败", "host", retired.Image.Host, "image", retired.Image.Value, "error", err)
+			if age < retiredMaxAge {
+				waiting = append(waiting, retired)
+			}
+			continue
+		}
+		removed++
+	}
+	if removed > 0 {
+		slog.Info("已从图床删除过期图片", "count", removed)
+	}
+	return waiting
+}
+
+// cleanLocal 清理下榜的本地图片。先刷新刚下榜图片的修改时间，使保留期从现在开始计算。
+func (r *Refresher) cleanLocal(old, next *store.State) {
 	if !r.cfg.ClearOverdue {
 		return
 	}

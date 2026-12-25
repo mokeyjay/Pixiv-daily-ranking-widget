@@ -11,7 +11,8 @@
 - Adaptive width and height. A minimum size of `240px * 380px` (width \* height) or more is recommended
 - Redirect to artwork page by clicking on the widget
 - Automatic daily update. Missing images and corrupted data are repaired automatically
-- A single executable without any dependencies, in an image of just over 10 MB
+- A single executable with nothing else to install, in an image of about 15 MB
+- Images can be stored locally or in any S3-compatible object storage, such as Amazon S3 and Cloudflare R2
 - Offering an API that includes ranking update date, thumbnail URL and detail page URL etc.
 
 ## 🤔 How to use
@@ -67,20 +68,20 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - `yesterday_rank` is `0` if the artwork was not ranked yesterday
 - Returns `503` on first startup until the data is ready
 
+> The old endpoints `?r=api/pixiv-json` and `?r=api/source-json` still work and return the same format. Please use `/api/ranking` for new integrations
+
 ## 🆙 Upgrading Guide
 ### Upgrading from 6.x to 7.0
-7.0 is a complete rewrite in Go and is **not compatible with the configuration file, data directory and API of older versions**. Please [deploy](doc/deploy.en.md) it from scratch. The `iframe` code and the `color` and `limit` parameters are unaffected
+7.0 is a complete rewrite in Go and is **not compatible with the configuration file and data directory of older versions**. Please [deploy](doc/deploy.en.md) it from scratch. The `iframe` code and the API are unaffected
 
 | 6.x | 7.0 |
 |---|---|
 | `config.php` | [Environment variables](doc/config.en.md) |
 | `/var/www/html/storage` | `/data` |
-| `?r=api/pixiv-json` | `/api/ranking` |
-| `?r=api/source-json` | `source_url` in `/api/ranking` |
 | `php index.php -j=refresh` | `/pixiv-widget refresh` (usually not needed) |
 | `php index.php -j=clear-log`, log files | Logs go to standard error, use `docker logs` |
 | `DISABLE_WEB_JOB` | Removed. Updates are scheduled internally and no longer triggered by visitors |
-| `IMAGE_HOSTING_EXTEND_SMMS_TOKEN` | `SEE_TOKEN` (sm.ms has become S.EE) |
+| `IMAGE_HOSTING_EXTEND_*` | Removed, the corresponding image hosts are no longer supported |
 
 ## 🌟 Changelog
 ### 7.0
@@ -89,6 +90,8 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - Self-healing: missing images are refetched, corrupted data is rebuilt, interrupted updates are resumed, and failures are retried with exponential backoff
 - A single image failing to download or upload no longer fails the whole update
 - Image hosts that keep failing are skipped automatically, and the front end switches to a fallback address when an image fails to load
+- Object storage as an image host, supporting any S3-compatible service
+- New API endpoint `/api/ranking`. The old ones still work
 - Health check endpoint `/healthz`
 #### Optimizations
 - Images are downloaded concurrently. The first startup usually takes only a few seconds
@@ -102,8 +105,7 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - Internal files such as logs could be accessed directly
 - Updates could run more than once under high concurrency
 #### Other
-- Removed image hosts that no longer work: 58, chkaja, catbox, tietuku and riyugo
-- Migrated the sm.ms image host to S.EE
+- Removed image hosts that no longer work: 58, chkaja, catbox and tietuku. Also removed riyugo and sm.ms
 
 [History](doc/log.en.md)
 

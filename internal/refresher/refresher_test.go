@@ -82,9 +82,19 @@ type fakeHost struct {
 	calls int
 	err   error
 	hook  func(n int)
+
+	removed   []string
+	removeErr error
 }
 
 func (h *fakeHost) Name() string { return h.name }
+func (h *fakeHost) Valid(value string) bool {
+	return strings.HasPrefix(value, "https://img.example/")
+}
+func (h *fakeHost) Remove(_ context.Context, value string) error {
+	h.removed = append(h.removed, value)
+	return h.removeErr
+}
 func (h *fakeHost) Upload(_ context.Context, name string, _ []byte) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -246,14 +256,14 @@ func TestHostFallbackAndBreaker(t *testing.T) {
 }
 
 func TestPermanentErrorIsNotRetried(t *testing.T) {
-	host := &fakeHost{name: "see", err: &imagehost.PermanentError{Err: errors.New("token 无效")}}
+	host := &fakeHost{name: "s3", err: &imagehost.PermanentError{Err: errors.New("密钥无效")}}
 	f := setup(t, host)
 	f.cfg.Limit = 12
 	if err := f.Run(context.Background()); err == nil {
 		t.Fatal("应当返回错误")
 	}
 	if host.calls > concurrency || f.src.total() > concurrency*2 {
-		t.Errorf("token 无效时应当立即熔断，实际上传 %d 次、下载 %d 次", host.calls, f.src.total())
+		t.Errorf("密钥无效时应当立即熔断，实际上传 %d 次、下载 %d 次", host.calls, f.src.total())
 	}
 	if s := f.store.State(); len(s.Items) != 12 {
 		t.Errorf("即使图床全部不可用也应当有数据可展示: %+v", s)
@@ -262,7 +272,7 @@ func TestPermanentErrorIsNotRetried(t *testing.T) {
 
 func TestResumeAfterInterruption(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	host := &fakeHost{name: "see", hook: func(n int) {
+	host := &fakeHost{name: "s3", hook: func(n int) {
 		if n == 6 {
 			cancel()
 		}
@@ -287,6 +297,38 @@ func TestResumeAfterInterruption(t *testing.T) {
 	}
 	if len(f.store.Progress()) != 0 {
 		t.Error("完成后应当清除进度")
+	}
+}
+
+func TestRemovesRetiredImagesFromHost(t *testing.T) {
+	host := &fakeHost{name: "s3"}
+	f := setup(t, host)
+	first := f.run(t)
+	gone := first.Items[0].Image
+	day := func(n int, ids ...int64) *store.State {
+		f.now = func() time.Time { return time.Date(2026, 12, 25+n, 14, 0, 0, 0, pixiv.JST) }
+		f.src.date, f.src.ids = f.now().AddDate(0, 0, -1).Format(time.DateOnly), ids
+		return f.run(t)
+	}
+
+	// 作品 1、2 下榜：保留期内不删除
+	if s := day(1, 3, 4, 5, 6, 7); len(host.removed) != 0 || len(s.Retired) != 2 {
+		t.Fatalf("刚下榜的图片不应立即删除: %v %+v", host.removed, s.Retired)
+	}
+	// 作品 2 重新上榜，只删除作品 1；删除失败时下次再试
+	host.removeErr = errors.New("超时")
+	if s := day(3, 2, 3, 4, 5, 6); len(host.removed) != 1 || host.removed[0] != gone.Value || len(s.Retired) != 2 { // 作品 1（待重试）和 7
+		t.Fatalf("应当只尝试删除作品 1: %v %+v", host.removed, s.Retired)
+	}
+	host.removeErr, host.removed = nil, nil
+	if s := day(5, 2, 3, 4, 5, 6); len(host.removed) != 2 || len(s.Retired) != 0 {
+		t.Errorf("应当删除作品 1 和 7: %v %+v", host.removed, s.Retired)
+	}
+
+	// 关闭清理时不删除任何图片
+	f.cfg.ClearOverdue, host.removed = false, nil
+	if s := day(7, 8, 9, 10, 11, 12); len(host.removed) != 0 || len(s.Retired) != 0 {
+		t.Errorf("CLEAR_OVERDUE 为 false 时不应删除: %v", host.removed)
 	}
 }
 

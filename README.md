@@ -11,7 +11,8 @@
 - 自适应宽高。推荐宽度 `240px`、高度 `380px` 或以上
 - 点击图片可跳转到对应作品详情页
 - 每日自动更新，图片缺失、数据损坏时自动修复，无需人工干预
-- 单个可执行文件，没有任何依赖，镜像仅十几 MB
+- 单个可执行文件，无需安装任何依赖，镜像仅约 15 MB
+- 图片可存储在本地，或 OSS、COS、R2 等兼容 S3 的对象存储
 - 提供 API 服务，含有排行榜更新日期、缩略图 url 及详情页 url 等
 
 ## 🤔 如何使用
@@ -67,20 +68,20 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - `yesterday_rank` 为 `0` 表示昨天没有上榜
 - 首次启动、数据尚未就绪时返回 `503`
 
+> 旧版接口 `?r=api/pixiv-json` 和 `?r=api/source-json` 仍可继续使用，返回格式不变。新接入请使用 `/api/ranking`
+
 ## 🆙 升级指南
 ### 从 6.x 升级到 7.0
-7.0 使用 Go 完全重写，**不兼容旧版本的配置文件、数据目录和 API**，请按[部署文档](doc/deploy.md)重新部署。页面上的 `iframe` 代码及 `color`、`limit` 参数不受影响
+7.0 使用 Go 完全重写，**不兼容旧版本的配置文件和数据目录**，请按[部署文档](doc/deploy.md)重新部署。页面上的 `iframe` 代码及 API 不受影响
 
 | 6.x | 7.0 |
 |---|---|
 | `config.php` | [环境变量](doc/config.md) |
 | `/var/www/html/storage` | `/data` |
-| `?r=api/pixiv-json` | `/api/ranking` |
-| `?r=api/source-json` | `/api/ranking` 中的 `source_url` |
 | `php index.php -j=refresh` | `/pixiv-widget refresh`（通常不需要） |
 | `php index.php -j=clear-log`、日志文件 | 日志输出到标准错误，使用 `docker logs` 查看 |
 | `DISABLE_WEB_JOB` | 已移除，更新由程序自行调度，不再由访客触发 |
-| `IMAGE_HOSTING_EXTEND_SMMS_TOKEN` | `SEE_TOKEN`（sm.ms 已并入 S.EE） |
+| `IMAGE_HOSTING_EXTEND_*` | 已移除，对应的图床均不再支持 |
 
 ## 🌟 更新日志
 ### 7.0
@@ -89,6 +90,8 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - 自愈机制：图片缺失自动补齐、数据损坏自动重建、更新中断后从断点继续、失败后指数退避重试
 - 单张图片下载或上传失败时，不再导致整个排行榜更新失败
 - 持续出错的图床会被自动熔断；前端加载图片失败时自动切换到保底地址
+- 对象存储图床，支持 OSS、COS、R2 等所有兼容 S3 协议的服务
+- 新的数据接口 `/api/ranking`，旧接口继续可用
 - 健康检查接口 `/healthz`
 #### 优化
 - 并发下载图片，首次启动通常几秒内即可就绪
@@ -102,8 +105,7 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - 日志等内部文件可被直接访问的问题
 - 高并发下可能重复更新的问题
 #### 其他
-- 移除已经失效的 58、愛上傳、猫盒、贴图库、薄荷图床
-- sm.ms 图床迁移至 S.EE
+- 移除已经失效的 58、愛上傳、猫盒、贴图库图床，以及薄荷、sm.ms 图床
 
 [历史更新日志](doc/log.md)
 

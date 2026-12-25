@@ -23,7 +23,7 @@ func newStore(t *testing.T, withData bool) *store.Store {
 		st.SaveImage("1-ab.jpg", []byte("jpeg"))
 		if err := st.SaveState(&store.State{Date: "2026-12-24", UpdatedAt: time.Now(), Items: []store.Item{
 			{Artwork: pixiv.Artwork{ID: 1, Title: `"><script>alert(1)</script>`, UserName: "<b>", SourceURL: "https://i.pximg.net/1.jpg"}, Image: store.Ref{Host: "local", Value: "1-ab.jpg"}},
-			{Artwork: pixiv.Artwork{ID: 2, SourceURL: "https://i.pximg.net/2.jpg"}, Image: store.Ref{Host: "see", Value: "https://i.see.you/2.jpg"}},
+			{Artwork: pixiv.Artwork{ID: 2, SourceURL: "https://i.pximg.net/2.jpg"}, Image: store.Ref{Host: "s3", Value: "https://cdn.example/2.jpg"}},
 			{Artwork: pixiv.Artwork{ID: 3, SourceURL: "https://i.pximg.net/3.jpg"}},
 		}}); err != nil {
 			t.Fatal(err)
@@ -56,7 +56,7 @@ func TestWidget(t *testing.T) {
 	if strings.Contains(body, "<script>alert(1)") || strings.Contains(body, "<b>") {
 		t.Error("作品标题和作者名必须转义")
 	}
-	for _, want := range []string{`src="images/1-ab.jpg"`, `data-src="https://i.see.you/2.jpg"`, `data-src="https://i.pixiv.re/3.jpg"`,
+	for _, want := range []string{`src="images/1-ab.jpg"`, `data-src="https://cdn.example/2.jpg"`, `data-src="https://i.pixiv.re/3.jpg"`,
 		"https://www.pixiv.net/artworks/2", "Top3", "background-color: transparent;"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("页面缺少 %s", want)
@@ -145,7 +145,7 @@ func TestAPI(t *testing.T) {
 	st := newStore(t, true)
 	r := call(Handler(cfg(), st), "http://a.example/api/ranking", "X-Forwarded-Proto", "https")
 	if r.Date != "2026-12-24" || len(r.Data) != 3 || r.Data[0].URL != "https://a.example/images/1-ab.jpg" ||
-		r.Data[1].URL != "https://i.see.you/2.jpg" || r.Data[2].URL != "https://i.pixiv.re/3.jpg" ||
+		r.Data[1].URL != "https://cdn.example/2.jpg" || r.Data[2].URL != "https://i.pixiv.re/3.jpg" ||
 		r.Data[0].SourceURL != "https://i.pximg.net/1.jpg" || r.Data[0].Tags == nil || r.Data[0].ArtworkURL != "https://www.pixiv.net/artworks/1" {
 		t.Errorf("接口数据不符合预期: %+v", r)
 	}

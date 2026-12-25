@@ -56,7 +56,8 @@ func Handler(cfg *config.Config, st *store.Store) http.Handler {
 	s := &server{cfg: cfg, store: st}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.widget)
+	mux.HandleFunc("GET /{$}", s.root)
+	mux.HandleFunc("GET /index.php", s.root) // 兼容 6.x 及之前的版本
 	mux.HandleFunc("GET /demo.html", s.demo)
 	mux.HandleFunc("GET /api/ranking", s.ranking)
 	mux.HandleFunc("GET /images/{name}", s.image)
