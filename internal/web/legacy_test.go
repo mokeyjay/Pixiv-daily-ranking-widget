@@ -13,7 +13,7 @@ func TestLegacyAPI(t *testing.T) {
 
 	// 字段、类型均与 6.x 的实际返回值一致
 	want := `{"data":[` +
-		`{"id":1,"url":"https://a.example/images/1-ab.jpg","title":"\"\u003e\u003cscript\u003ealert(1)\u003c/script\u003e","tags":[],"width":0,"height":0,"page_count":"0","rank":0,"yesterday_rank":0,"user_id":0,"user_name":"\u003cb\u003e","uploaded_at":0},` +
+		`{"id":1,"url":"https://a.example/images/1-ab.jpg","title":"\"\u003e\u003cscript\u003ealert(1)\u003c/script\u003e","tags":[],"width":1200,"height":1600,"page_count":"0","rank":7,"yesterday_rank":0,"user_id":0,"user_name":"\u003cb\u003e","uploaded_at":0},` +
 		`{"id":2,"url":"https://cdn.example/2.jpg","title":"","tags":[],"width":0,"height":0,"page_count":"0","rank":0,"yesterday_rank":0,"user_id":0,"user_name":"","uploaded_at":0},` +
 		`{"id":3,"url":"https://i.pixiv.re/3.jpg","title":"","tags":[],"width":0,"height":0,"page_count":"0","rank":0,"yesterday_rank":0,"user_id":0,"user_name":"","uploaded_at":0}],` +
 		`"image":["https://a.example/images/1-ab.jpg","https://cdn.example/2.jpg","https://i.pixiv.re/3.jpg"],` +
@@ -45,7 +45,7 @@ func TestLegacyRoutes(t *testing.T) {
 	h := Handler(cfg(), newStore(t, true))
 	for target, code := range map[string]int{"/index.php?limit=1": 200, "/?r=index": 200, "/?r=": 200, "/?r=api/none": 404, "/?r=../x": 404} {
 		w := get(h, target)
-		if w.Code != code || (code == 200 && !strings.Contains(w.Body.String(), "carousel")) {
+		if w.Code != code || (code == 200 && !strings.Contains(w.Body.String(), `<main class="widget">`)) {
 			t.Errorf("%s 应当返回 %d，实际为 %d", target, code, w.Code)
 		}
 	}

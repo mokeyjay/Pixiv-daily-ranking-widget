@@ -108,11 +108,14 @@ func (s *server) options(r *http.Request) (color string, limit int) {
 }
 
 type slide struct {
+	Rank     int
 	Title    string
 	Author   string
 	Link     string
 	Image    string
 	Fallback string
+	Width    int
+	Height   int
 	First    bool
 }
 
@@ -144,11 +147,14 @@ func (s *server) widget(w http.ResponseWriter, r *http.Request) {
 	page.Count = len(items)
 	for i, item := range items {
 		page.Slides = append(page.Slides, slide{
+			Rank:     item.Rank,
 			Title:    item.Title,
 			Author:   item.UserName,
 			Link:     artworkURL(item.ID),
 			Image:    imageURL(s.cfg.URL, item),
 			Fallback: pixiv.ProxyURL(item.SourceURL),
+			Width:    item.Width,
+			Height:   item.Height,
 			First:    i == 0,
 		})
 	}

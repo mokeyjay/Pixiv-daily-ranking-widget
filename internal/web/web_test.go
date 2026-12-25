@@ -22,7 +22,7 @@ func newStore(t *testing.T, withData bool) *store.Store {
 	if withData {
 		st.SaveImage("1-ab.jpg", []byte("jpeg"))
 		if err := st.SaveState(&store.State{Date: "2026-12-24", UpdatedAt: time.Now(), Items: []store.Item{
-			{Artwork: pixiv.Artwork{ID: 1, Title: `"><script>alert(1)</script>`, UserName: "<b>", SourceURL: "https://i.pximg.net/1.jpg"}, Image: store.Ref{Host: "local", Value: "1-ab.jpg"}},
+			{Artwork: pixiv.Artwork{ID: 1, Rank: 7, Width: 1200, Height: 1600, Title: `"><script>alert(1)</script>`, UserName: "<b>", SourceURL: "https://i.pximg.net/1.jpg"}, Image: store.Ref{Host: "local", Value: "1-ab.jpg"}},
 			{Artwork: pixiv.Artwork{ID: 2, SourceURL: "https://i.pximg.net/2.jpg"}, Image: store.Ref{Host: "s3", Value: "https://cdn.example/2.jpg"}},
 			{Artwork: pixiv.Artwork{ID: 3, SourceURL: "https://i.pximg.net/3.jpg"}},
 		}}); err != nil {
@@ -50,13 +50,14 @@ func TestWidget(t *testing.T) {
 	h := Handler(cfg(), newStore(t, true))
 	w := get(h, "/")
 	body := w.Body.String()
-	if w.Code != 200 || strings.Count(body, `<div class="list-item`) != 3 {
+	if w.Code != 200 || strings.Count(body, `<li class="slide"`) != 3 {
 		t.Fatalf("页面异常: %d\n%s", w.Code, body)
 	}
 	if strings.Contains(body, "<script>alert(1)") || strings.Contains(body, "<b>") {
 		t.Error("作品标题和作者名必须转义")
 	}
 	for _, want := range []string{`src="images/1-ab.jpg"`, `data-src="https://cdn.example/2.jpg"`, `data-src="https://i.pixiv.re/3.jpg"`,
+		`width="1200" height="1600"`, `<span class="rank">7</span>`,
 		"https://www.pixiv.net/artworks/2", "Top3", "background-color: transparent;"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("页面缺少 %s", want)
@@ -85,7 +86,7 @@ func TestOptions(t *testing.T) {
 	st := newStore(t, true)
 	h := Handler(cfg(), st)
 	count := func(h http.Handler, target string) int {
-		return strings.Count(get(h, target).Body.String(), `<div class="list-item`)
+		return strings.Count(get(h, target).Body.String(), `<li class="slide"`)
 	}
 	for target, want := range map[string]int{"/?limit=1": 1, "/?limit=999": 3, "/?limit=0": 3, "/?limit=-1": 3, "/?limit=x": 3} {
 		if got := count(h, target); got != want {

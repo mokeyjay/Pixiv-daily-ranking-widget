@@ -5,13 +5,61 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pixiv 每日排行榜小挂件</title>
   <style>
-    body { margin: 0; padding: 20vh 16px 16px; text-align: center; }
-    iframe { width: 240px; height: 380px; border: 0; }
+    :root { --bg: #f5f6f8; --card: #fff; --text: #1f2328; --muted: #636c76; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #16181c; --card: #22252b; --text: #e6e8eb; --muted: #9aa3ad; } }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      display: grid;
+      gap: 24px;
+      justify-items: center;
+      align-content: center;
+      min-height: 100vh;
+      padding: 32px 16px;
+      font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+    h1 { font-size: 22px; line-height: 1.3; text-align: center; }
+    iframe { display: block; width: 240px; height: 380px; border: 0; }
+    section { width: 100%; max-width: 480px; }
+    p { color: var(--muted); text-align: center; }
+    pre { padding: 14px; border-radius: 10px; background: var(--card); font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    button { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; color: #fff; background: #0073c4; cursor: pointer; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #0096fa; outline-offset: 2px; }
+    a { color: inherit; }
   </style>
 </head>
 <body>
+  <h1 data-en="Pixiv Daily Ranking Widget">Pixiv 每日排行榜小挂件</h1>
   <iframe src="./" title="Pixiv 每日排行榜"></iframe>
-  <p>鼠标移动到挂件上可控制图片滚动、查看作品信息；点击图片可访问作品详情页</p>
-  <p>Mouse hover the image to control the image scrolling, view the work information; click the image to visit the work details page</p>
+  <p data-en="Swipe or use the arrows to browse, click an image to open the artwork">左右滑动或点击箭头翻页，点击图片查看作品详情</p>
+  <section>
+    <pre id="code"></pre>
+    <button type="button" id="copy" data-en="Copy embed code">复制嵌入代码</button>
+  </section>
+  <p><a href="https://github.com/mokeyjay/Pixiv-daily-ranking-widget" target="_blank" rel="noopener">GitHub</a></p>
+  <script>
+    const zh = navigator.language.toLowerCase().startsWith('zh')
+    if (!zh) {
+      document.documentElement.lang = 'en'
+      document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.dataset.en })
+      document.title = document.querySelector('h1').textContent
+    }
+    const code = document.getElementById('code')
+    const copy = document.getElementById('copy')
+    const label = copy.textContent
+    code.textContent = `<iframe src="${new URL('./', location.href)}" style="width:240px; height:380px; border: 0"></iframe>`
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent)
+        copy.textContent = zh ? '已复制' : 'Copied'
+      } catch {
+        // 非 https 环境下无法写入剪贴板，改为选中代码
+        getSelection().selectAllChildren(code)
+        copy.textContent = zh ? '已选中，请手动复制' : 'Selected, please copy it manually'
+      }
+      setTimeout(() => { copy.textContent = label }, 2000)
+    })
+  </script>
 </body>
 </html>

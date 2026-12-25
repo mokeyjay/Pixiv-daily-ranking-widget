@@ -1,4 +1,5 @@
 if (!navigator.language.toLowerCase().startsWith('zh')) {
-  document.querySelector('.tip').innerHTML = 'Ranking Updating<br>Just a moment'
+  document.documentElement.lang = 'en'
+  document.querySelector('.tip').textContent = 'Ranking Updating, just a moment'
 }
 setTimeout(() => location.reload(), 10000)

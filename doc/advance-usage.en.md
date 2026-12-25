@@ -12,6 +12,8 @@ to `width:300px; height:500px;`
 
 > Since most pixiv images are previewed at a resolution of about 240*380, there is usually no need to modify the width and height.
 
+> When the width is greater than the height, several artworks are shown side by side. For example, `width:100%; height:300px;` makes a banner
+
 ## Custom background color
 The default background color is transparent. If you want to change the background color, you can add a parameter `color` to the URL.
 For example, if you want a red background, then change the above code from  

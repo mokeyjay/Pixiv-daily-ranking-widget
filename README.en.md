@@ -8,7 +8,7 @@
 
 ## ✨ Features
 - Easy to use with one line of `HTML` code
-- Adaptive width and height. A minimum size of `240px * 380px` (width \* height) or more is recommended
+- Works on both phones and computers, with swipe support. Adaptive width and height. A minimum size of `240px * 380px` (width \* height) or more is recommended
 - Redirect to artwork page by clicking on the widget
 - Automatic daily update. Missing images and corrupted data are repaired automatically
 - A single executable with nothing else to install, in an image of about 15 MB
@@ -80,7 +80,7 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 | `/var/www/html/storage` | `/data` |
 | `php index.php -j=refresh` | `/pixiv-widget refresh` (usually not needed) |
 | `php index.php -j=clear-log`, log files | Logs go to standard error, use `docker logs` |
-| `DISABLE_WEB_JOB` | Removed. Updates are scheduled internally and no longer triggered by visitors |
+| `DISABLE_WEB_JOB` | Removed. Updates are scheduled internally |
 | `IMAGE_HOSTING_EXTEND_*` | Removed, the corresponding image hosts are no longer supported |
 
 ## 🌟 Changelog
@@ -93,18 +93,21 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - Object storage as an image host, supporting any S3-compatible service
 - New API endpoint `/api/ranking`. The old ones still work
 - Health check endpoint `/healthz`
+- Mobile-first front end: swiping follows your finger and loops endlessly, the rank, title and author appear on touch, and several artworks are shown side by side when there is enough horizontal space
+- Copy the embed code from the demo page with one click
 #### Optimizations
 - Images are downloaded concurrently. The first startup usually takes only a few seconds
 - Artworks that stay on the ranking are no longer downloaded and uploaded again
 - `URL` is no longer required
+- Autoplay stops while the widget is off screen, saving data and battery
 - The image runs as a non-root user and contains no shell
 #### Fixes
 - The `color` URL parameter could be used to inject arbitrary code
 - HTTPS certificates of Pixiv and image hosts were not verified
-- Visitors could trigger the update job by URL
 - Internal files such as logs could be accessed directly
 - Updates could run more than once under high concurrency
 #### Other
+- Removed updating on visits. It was meant for shared hosting without cron, and updates are now scheduled internally
 - Removed image hosts that no longer work: 58, chkaja, catbox and tietuku. Also removed riyugo and sm.ms
 
 [History](doc/log.en.md)

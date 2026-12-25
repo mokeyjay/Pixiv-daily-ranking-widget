@@ -12,24 +12,26 @@
   {{- end}}
 </head>
 <body>
-  <div class="carousel">
-    <div class="list">
+  <main class="widget">
+    <ul class="slides">
       {{- range .Slides}}
-      <div class="list-item{{if .First}} current{{end}}">
-        <a href="{{.Link}}" target="_blank" rel="noopener noreferrer">
-          <img {{if .First}}src="{{.Image}}" {{end}}data-src="{{.Image}}" data-fallback="{{.Fallback}}" alt="{{.Title}}">
-          <div class="mask"></div>
+      <li class="slide">
+        <a href="{{.Link}}" target="_blank" rel="noopener noreferrer" draggable="false">
+          <img {{if .First}}src="{{.Image}}" {{end}}data-src="{{.Image}}" data-fallback="{{.Fallback}}"{{if .Width}} width="{{.Width}}" height="{{.Height}}"{{end}} alt="{{.Title}}" decoding="sync" draggable="false">
           <div class="info">
-            <div class="title">{{.Title}}</div>
-            <div class="author">{{.Author}}</div>
+            <span class="rank">{{.Rank}}</span>
+            <div class="text">
+              <div class="title">{{.Title}}</div>
+              <div class="author">{{.Author}}</div>
+            </div>
           </div>
         </a>
-      </div>
+      </li>
       {{- end}}
-    </div>
-    <button class="button prev" type="button" aria-label="上一张"><span class="arrow"><i></i></span></button>
-    <button class="button next" type="button" aria-label="下一张"><span class="arrow"><i></i></span></button>
-  </div>
+    </ul>
+    <button class="nav prev" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="nav next" type="button" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </main>
   <script>{{.JS}}</script>
 </body>
 </html>
