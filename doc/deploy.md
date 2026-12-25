@@ -1,31 +1,58 @@
 # 部署
+> Pixiv 在中国大陆无法直接访问。如果部署在大陆境内，需要设置 `PROXY`
+
 ## Docker
 ```shell
-docker run -d -p 80:80 --name=pixiv -e URL=http://localhost/ ghcr.io/mokeyjay/pixiv-daily-ranking-widget
+docker run -d --name pixiv --restart unless-stopped -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-daily-ranking-widget
 ```
-详见 [Docker](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/blob/master/doc/docker.md)
-## 本地部署
-- [下载源代码](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/releases/latest)
-- 解压缩到 web 目录下
-- 使用专业编辑器（例如 `Visual Studio Code`、`Sublime` 等，禁止使用记事本）编辑 `config.php`，根据实际情况修改相应配置
-> 由于 Pixiv 已经被墙，如果你想要将此项目部署在中国大陆境内，可能需要配置 `proxy` 配置项
+也可以使用 [compose.yaml](../compose.yaml)
 
-- 给予 `storage` 目录写入权限
+启动后访问 `http://localhost/demo.html` 即可查看效果。首次启动需要几秒到几分钟来获取数据，期间会显示“排行榜更新中”
 
-## 主动触发更新
-默认情况下，此挂件每次被访问都会检查排行榜数据是否已过期，并在需要时额外发起一次请求来触发自动更新。通常不需要干预  
+[所有配置项](config.md)
 
-但在有些情况下（例如 PHP 超时时间设的不够长、服务器性能较低），这种通过 web 方式触发的更新还没执行完就被中断，不仅导致更新始终无法完成，还会一直浪费性能及带宽  
-如果你遇到同样的问题，可以关闭 web 方式触发更新（将 `config.php` 中的 `disable_web_job` 设为 `false`）  
-然后通过 cli 方式主动触发，例如 `php index.php -j=refresh`  
+### 挂载宿主机目录
+容器以 uid `65532` 运行。如果要挂载宿主机目录而不是数据卷，需要先给予写入权限
+```shell
+mkdir -p ./pixiv-data && sudo chown 65532:65532 ./pixiv-data
+```
 
-> 你可以使用 `crontab` 之类的工具来定时自动触发更新。例如 `*/30 * * * * php /path/to/pixiv/index.php -j=refresh`  
-> 表示每 30 分钟执行一次更新。程序会自动判断是否真的需要更新，不会浪费性能
+### 多个容器
+在同一台机器上启用多个容器时，可以让它们挂载同一个 `/data`。只有一个容器会执行更新，其他容器会自动读取新数据
 
-## 清除日志
-打开日志（`config.php` 中的 `log_level` 设为 `['DEBUG', 'ERROR']`）可以将此挂件的运行信息记录下来  
-向我反馈问题时，通常也建议将日志和配置文件打包发送给我（请勿将配置文件发布到公开场合）  
-如果你准备长期打开日志又担心它占用过多的硬盘，可以通过 `php index.php -j=clear-log` 来删除 7 天前的日志  
-> 添加参数 `-n=3` 即删除 3 天前的日志
+## 从源码构建
+需要 [Go](https://go.dev/dl/) 1.27 或以上版本
+```shell
+git clone https://github.com/mokeyjay/Pixiv-daily-ranking-widget.git
+cd Pixiv-daily-ranking-widget
+go build ./cmd/pixiv-widget
+URL=https://example.com/ ./pixiv-widget
+```
+默认监听 `8080` 端口，数据保存在当前目录的 `data` 中
 
-> 你可以使用 `crontab` 之类的工具来定时自动删除。例如 `30 1 * * * php /path/to/pixiv/index.php -j=clear-log`
+## 反向代理
+程序本身不提供 HTTPS，请使用 Nginx、Caddy 等反向代理。以 Nginx 部署在子路径 `/pixiv/` 下为例，此时应当设置 `URL=https://example.com/pixiv/`
+```nginx
+location /pixiv/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+## 更新机制
+程序启动时及之后每 30 分钟会检查一次，自动完成以下工作，通常不需要干预：
+- 新的排行榜发布后获取新数据，全部完成后才会替换旧数据
+- 重新获取缺失的图片
+- 失败后从 1 分钟开始逐步延长间隔重试，最长约 1 小时。期间继续展示旧数据
+
+如需立即检查，可以执行
+```shell
+docker exec pixiv /pixiv-widget refresh
+```
+
+## 排查问题
+```shell
+docker logs pixiv
+```
+设置 `LOG_LEVEL=debug` 可以输出更详细的日志。`/healthz` 会返回当前数据的日期和更新时间

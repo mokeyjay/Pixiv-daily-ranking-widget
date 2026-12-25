@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="generator" content="Pixiv 每日排行榜小挂件 by mokeyjay (https://github.com/mokeyjay/Pixiv-daily-ranking-widget)">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Pixiv 每日排行榜 Top{{.Count}} 小挂件</title>
+  <style>{{.CSS}}</style>
+  {{- if .HeaderScript}}
+  <script>{{.HeaderScript}}</script>
+  {{- end}}
+</head>
+<body>
+  <div class="carousel">
+    <div class="list">
+      {{- range .Slides}}
+      <div class="list-item{{if .First}} current{{end}}">
+        <a href="{{.Link}}" target="_blank" rel="noopener noreferrer">
+          <img {{if .First}}src="{{.Image}}" {{end}}data-src="{{.Image}}" data-fallback="{{.Fallback}}" alt="{{.Title}}">
+          <div class="mask"></div>
+          <div class="info">
+            <div class="title">{{.Title}}</div>
+            <div class="author">{{.Author}}</div>
+          </div>
+        </a>
+      </div>
+      {{- end}}
+    </div>
+    <button class="button prev" type="button" aria-label="上一张"><span class="arrow"><i></i></span></button>
+    <button class="button next" type="button" aria-label="下一张"><span class="arrow"><i></i></span></button>
+  </div>
+  <script>{{.JS}}</script>
+</body>
+</html>

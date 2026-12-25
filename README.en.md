@@ -1,17 +1,17 @@
 <h1 align="center">🖼️ Pixiv Daily Ranking Widget</h1>
 <p align="center">
-    <a href="https://github.com/mokeyjay/Pixiv-daily-ranking-widget/blob/master/README.md">中文</a>
+    <a href="README.md">中文</a>
     <br><br>
-    Want to add a <span style="font-weight: bold">Pixiv Daily Ranking Widget</span> to your website? It's a matter of one line of code!
+    Want to add a <b>Pixiv Daily Ranking Widget</b> to your website? It's a matter of one line of code!
     <a href="https://pixiv.mokeyjay.com/demo.html" target="_blank">DEMO</a>
 </p>
 
 ## ✨ Features
 - Easy to use with one line of `HTML` code
-- Adaptive width and height. A minimum size of `240px * 380px` (width \* height) or more is recommanded
+- Adaptive width and height. A minimum size of `240px * 380px` (width \* height) or more is recommended
 - Redirect to artwork page by clicking on the widget
-- Automatic daily update
-- Low system resource utilisation with supports for multiple image hosting platforms and on-demand image loading
+- Automatic daily update. Missing images and corrupted data are repaired automatically
+- A single executable without any dependencies, in an image of just over 10 MB
 - Offering an API that includes ranking update date, thumbnail URL and detail page URL etc.
 
 ## 🤔 How to use
@@ -20,57 +20,92 @@ Just add the below code to your page
 <iframe src="https://pixiv.mokeyjay.com" style="width:240px; height:380px; border: 0"></iframe>
 ```
 
-Taking `WordPress` as an example. On `wp-admin`, click on **Appearance** -> **Widgets**  
+Taking `WordPress` as an example. On `wp-admin`, click on **Appearance** -> **Widgets**
 Then add a **Text** or **Custom HTML** widget as deemed appropriate on the right and fill the code above in
 
-[Advance Usage](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/blob/master/doc/advance-usage.en.md)
+[Advanced Usage](doc/advance-usage.en.md)
 
 ## 🛠️ How to deploy
-Wanted to customize the code yourself? Thought the service I provided is slow in speed?  
+Want to customize the code yourself? Find the service I provide slow? You can easily deploy your own widget!
+```shell
+docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-daily-ranking-widget
+```
 
-You can also easily deploy your own widget!
-> Requires Docker or PHP version >= 5.6
+[Deployment](doc/deploy.en.md) | [Configuration](doc/config.en.md)
 
-[Deployment Documentation](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/blob/master/doc/deploy.en.md)
+## 🔌 API
+`GET /api/ranking`, for example <https://pixiv.mokeyjay.com/api/ranking>. It is CORS-enabled and can be called directly from the front end. Use the `limit` parameter to limit the number of artworks
 
-## 🔌 APIs
-[Ranking data (images hosted privately)](https://pixiv.mokeyjay.com/?r=api/pixiv-json) (recommended)  
-[Ranking data (pixiv url)](https://pixiv.mokeyjay.com/?r=api/source-json)
+```json
+{
+  "date": "2026-12-23",
+  "type": "",
+  "updated_at": "2026-12-25T09:20:26+08:00",
+  "data": [
+    {
+      "id": 153529523,
+      "title": "Title",
+      "url": "https://example.com/images/153529523_p0_master1200-afa286f7.jpg",
+      "source_url": "https://i.pximg.net/c/480x960/img-master/img/…/153529523_p0_master1200.jpg",
+      "artwork_url": "https://www.pixiv.net/artworks/153529523",
+      "tags": ["tag"],
+      "width": 2893,
+      "height": 4093,
+      "page_count": 1,
+      "rank": 1,
+      "yesterday_rank": 6,
+      "user_id": 1039353,
+      "user_name": "Artist",
+      "uploaded_at": 1797865226
+    }
+  ]
+}
+```
 
-In which `data` is the data of the ranking table; `date` is the date of ranking (could be yesterday or the day before, as the time of refresh on Pixiv is not certain)  
-
-Both APIs automatically return the respective cross-domain header according to `Origin` or `Referer` within the request header. The APIs are front-end ready.
-
-> The `image` and `url` keys are for compatibility purposes for users of 4.x or earlier versions, they can be ignored
+- `date` is the date of the ranking (could be yesterday or the day before, as the time of refresh on Pixiv is not certain)
+- `url` is a thumbnail that can be displayed directly, `source_url` is the original Pixiv address (hotlink protected)
+- `yesterday_rank` is `0` if the artwork was not ranked yesterday
+- Returns `503` on first startup until the data is ready
 
 ## 🆙 Upgrading Guide
-### Upgrading From 5.2 to 6.0
-1. [Download the Source Code](https://github.com/mokeyjay/pixiv-daily-ranking-widget/releases/latest)
-2. Unzip and overwrite the `app` and `index.php` to your server
-> **⚠️ For Docker User**
-> - Please replace all `-` in the environment variable name with `_`
-> - Docker Image migration from Docker Hub to [ghcr.io](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/pkgs/container/pixiv-daily-ranking-widget)
+### Upgrading from 6.x to 7.0
+7.0 is a complete rewrite in Go and is **not compatible with the configuration file, data directory and API of older versions**. Please [deploy](doc/deploy.en.md) it from scratch. The `iframe` code and the `color` and `limit` parameters are unaffected
+
+| 6.x | 7.0 |
+|---|---|
+| `config.php` | [Environment variables](doc/config.en.md) |
+| `/var/www/html/storage` | `/data` |
+| `?r=api/pixiv-json` | `/api/ranking` |
+| `?r=api/source-json` | `source_url` in `/api/ranking` |
+| `php index.php -j=refresh` | `/pixiv-widget refresh` (usually not needed) |
+| `php index.php -j=clear-log`, log files | Logs go to standard error, use `docker logs` |
+| `DISABLE_WEB_JOB` | Removed. Updates are scheduled internally and no longer triggered by visitors |
+| `IMAGE_HOSTING_EXTEND_SMMS_TOKEN` | `SEE_TOKEN` (sm.ms has become S.EE) |
 
 ## 🌟 Changelog
-### New Features
-- Added `ranking_type` configuration option, which now allows you to select whether to fetch the overall or illustration/manga daily rankings.  
-- Added image preloading to improve the experience in poor network environments.
-### Optimizations
-- Completely rewritten the frontend with more elegant animation effects.  
-- Removed the dependency on Bootstrap for faster loading.  
-- Switched to using the official PHP and Nginx packages.
-- No longer repeatedly check integrity when retrieving images from local storage.
-- The `background_color` configuration now supports [more colors](https://developer.mozilla.org/en-US/docs/Web/CSS/background-color)
-### Fixes
-- Some environment variables cannot be obtained normally in some cases
-- The scheduled task actually runs once every hour, not every half hour as stated in the documentation
-### Other
-- Removed the `static_cdn` configuration option due to the removal of the dependency on Bootstrap.
-- Removed the invalid `Pngcm` and `Tsesze` image-hosting
-- Docker image migration to [ghcr.io](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/pkgs/container/pixiv-daily-ranking-widget)
-- Docker image timezone defaults to Shanghai
+### 7.0
+#### New Features
+- Completely rewritten in Go. PHP, Nginx and crontab are no longer needed, and it uses only 10-odd MB of memory when idle
+- Self-healing: missing images are refetched, corrupted data is rebuilt, interrupted updates are resumed, and failures are retried with exponential backoff
+- A single image failing to download or upload no longer fails the whole update
+- Image hosts that keep failing are skipped automatically, and the front end switches to a fallback address when an image fails to load
+- Health check endpoint `/healthz`
+#### Optimizations
+- Images are downloaded concurrently. The first startup usually takes only a few seconds
+- Artworks that stay on the ranking are no longer downloaded and uploaded again
+- `URL` is no longer required
+- The image runs as a non-root user and contains no shell
+#### Fixes
+- The `color` URL parameter could be used to inject arbitrary code
+- HTTPS certificates of Pixiv and image hosts were not verified
+- Visitors could trigger the update job by URL
+- Internal files such as logs could be accessed directly
+- Updates could run more than once under high concurrency
+#### Other
+- Removed image hosts that no longer work: 58, chkaja, catbox, tietuku and riyugo
+- Migrated the sm.ms image host to S.EE
 
-[History](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/blob/master/doc/log.en.md)
+[History](doc/log.en.md)
 
 ## 👨‍💻 About author
 [mokeyjay](https://www.mokeyjay.com), IT and ACG lover

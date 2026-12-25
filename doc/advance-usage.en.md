@@ -15,19 +15,19 @@ to `width:300px; height:500px;`
 ## Custom background color
 The default background color is transparent. If you want to change the background color, you can add a parameter `color` to the URL.
 For example, if you want a red background, then change the above code from  
-`/pixiv` 
+`https://pixiv.mokeyjay.com` 
 
-to `/pixiv?color=f00`
+to `https://pixiv.mokeyjay.com?color=f00`
 
-`f00` means red, supports 3- or 6-digit [HTML Color Codes](https://htmlcolorcodes.com/), **without the # sign**
+`f00` means red, supports 3-, 4-, 6- or 8-digit [HTML Color Codes](https://htmlcolorcodes.com/), **without the # sign**
 
 ## Customize the returned pic number
 By default, only the top 50 entries are displayed. You can change this with the URL parameter `limit`.
 > the limit has a maximum of 500 since the maximum order of Pixiv Ranking is 500.
 
 For example, if you only want the first 10, then change the above code from  
-`/pixiv` to `/pixiv?limit=10`
+`https://pixiv.mokeyjay.com` to `https://pixiv.mokeyjay.com?limit=10`
 
-> ⚠️ This value cannot exceed the limit configuration in `config.php`
+> ⚠️ This value cannot exceed the `LIMIT` [configuration](config.en.md) of the server
 
 > 🌟 To use more than one URL argument at a time, you can connect them with `&`. Such as `?color=f00&limit=10`

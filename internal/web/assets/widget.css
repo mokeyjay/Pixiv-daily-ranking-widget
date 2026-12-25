@@ -1,0 +1,98 @@
+* { margin: 0; padding: 0; outline: none; }
+
+.carousel { overflow: hidden; }
+.list { height: 100vh; position: relative; }
+.list-item {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+}
+img { width: 100vw; display: block; }
+.list-item.current { z-index: 2; visibility: visible; }
+
+/* 翻页动画 */
+.current-to-prev, .current-to-next, .next-to-current, .prev-to-current {
+  z-index: 1;
+  visibility: visible;
+  animation: .5s cubic-bezier(0.34, 0.69, 0.1, 1);
+}
+.current-to-prev { animation-name: current-to-prev; }
+.current-to-next { animation-name: current-to-next; }
+.next-to-current { animation-name: next-to-current; }
+.prev-to-current { animation-name: prev-to-current; }
+@keyframes current-to-prev { to { transform: translateX(-100vw); } }
+@keyframes current-to-next { to { transform: translateX(100vw); } }
+@keyframes next-to-current { from { transform: translateX(100vw); } }
+@keyframes prev-to-current { from { transform: translateX(-100vw); } }
+@media (prefers-reduced-motion: reduce) {
+  .list-item { animation-duration: 1ms !important; }
+}
+
+/* 左右翻页按钮 */
+.button {
+  position: fixed;
+  top: 0;
+  z-index: 5;
+  width: 50px;
+  height: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  opacity: 0;
+  transition: transform .3s ease-in-out, opacity .5s ease-in-out;
+}
+.button.prev { left: 0; transform: translateX(-70px); }
+.button.next { right: 0; transform: translateX(70px); }
+.button .arrow { transform: rotate(45deg); margin-top: -16px; }
+.button i { position: relative; display: block; }
+.button.prev i { left: -8px; }
+.button.next i { left: -8px; }
+.button i::before, .button i::after {
+  content: "";
+  display: block;
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 4px solid white;
+  border-radius: 2px;
+}
+.button.prev i::before, .button.prev i::after { border-top: none; border-right: none; }
+.button.next i::before, .button.next i::after { border-bottom: none; border-left: none; }
+.button i::before { filter: blur(4px); border-color: #777777; }
+
+/* 作品和作者信息 */
+.mask {
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  height: 150px;
+  background: linear-gradient(to top, rgba(0, 0, 0, .3), transparent);
+  transform: translateY(150px);
+  transition: transform .3s ease-in-out;
+}
+.info {
+  position: fixed;
+  bottom: 60px;
+  left: 10%;
+  width: 80%;
+  color: white;
+  text-align: center;
+  text-shadow: black 0.1em 0.1em 0.2em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s ease-in-out;
+}
+.title, .author { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.title { font-size: 1rem; }
+.author { margin-top: 5px; font-size: .75rem; }
+
+.carousel:hover .button, .button:focus-visible { transform: none; opacity: 1; }
+.carousel:hover .mask, .carousel:focus-within .mask { transform: none; }
+.carousel:hover .info, .carousel:focus-within .info { opacity: 1; }

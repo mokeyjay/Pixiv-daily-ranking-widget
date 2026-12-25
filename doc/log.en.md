@@ -1,4 +1,23 @@
 # History Update Log
+## 6.0
+### New Features
+- Added `ranking_type` configuration option, which now allows you to select whether to fetch the overall or illustration/manga daily rankings.  
+- Added image preloading to improve the experience in poor network environments.
+### Optimizations
+- Completely rewritten the frontend with more elegant animation effects.  
+- Removed the dependency on Bootstrap for faster loading.  
+- Switched to using the official PHP and Nginx packages.
+- No longer repeatedly check integrity when retrieving images from local storage.
+- The `background_color` configuration now supports [more colors](https://developer.mozilla.org/en-US/docs/Web/CSS/background-color)
+### Fixes
+- Some environment variables cannot be obtained normally in some cases
+- The scheduled task actually runs once every hour, not every half hour as stated in the documentation
+### Other
+- Removed the `static_cdn` configuration option due to the removal of the dependency on Bootstrap.
+- Removed the invalid `Pngcm` and `Tsesze` image-hosting
+- Docker image migration to [ghcr.io](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/pkgs/container/pixiv-daily-ranking-widget)
+- Docker image timezone defaults to Shanghai
+
 ## 5.2
 ### New Features
 - Support Docker (thanks to @hujingnb)

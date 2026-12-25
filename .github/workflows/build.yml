@@ -1,0 +1,102 @@
+# 供其他 workflow 复用：测试 -> 冒烟测试 -> 构建并推送多平台镜像
+name: 测试并构建镜像
+on:
+  workflow_call:
+    inputs:
+      allow-latest:
+        description: 是否允许更新 latest 标签。即使允许，也仅在推送 git tag 时更新
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  test:
+    name: 测试
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # 没有第三方依赖，无需缓存
+
+      - name: 检查格式
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: 静态检查
+        run: go vet ./...
+
+      - name: 单元测试
+        run: go test -race ./...
+
+  image:
+    name: 构建镜像
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v7
+
+      - name: 使用 buildx 作为构建器
+        uses: docker/setup-buildx-action@v4
+
+      - name: 提取事件元数据
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: latest=${{ inputs.allow-latest && 'auto' || 'false' }}
+
+      - name: 构建用于冒烟测试的镜像
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: pixiv-widget:smoke
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 不依赖 Pixiv 是否可访问，只确认镜像能够正常启动和响应
+      - name: 冒烟测试
+        run: |
+          docker run -d --name smoke -p 8080:80 pixiv-widget:smoke
+          for _ in $(seq 20); do
+            curl -fsS http://127.0.0.1:8080/healthz && break
+            sleep 1
+          done
+          docker exec smoke /pixiv-widget healthcheck
+          curl -fsS -o /dev/null http://127.0.0.1:8080/
+          docker logs smoke
+          docker stop smoke
+          test "$(docker inspect -f '{{.State.ExitCode}}' smoke)" = 0
+
+      - name: 登录到 ghcr
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

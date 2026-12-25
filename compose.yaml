@@ -1,0 +1,14 @@
+services:
+  pixiv:
+    image: ghcr.io/mokeyjay/pixiv-daily-ranking-widget
+    container_name: pixiv
+    restart: unless-stopped
+    environment:
+      LIMIT: 50
+    ports:
+      - "80:80"
+    volumes:
+      - pixiv-data:/data
+
+volumes:
+  pixiv-data:

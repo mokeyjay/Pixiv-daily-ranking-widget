@@ -1,4 +1,23 @@
 # 历史更新日志
+## 6.0
+### 新增
+- `ranking_type` 配置项，现在可以选择拉取综合还是插画、漫画日榜啦~
+- 图片预加载，优化网络环境较差时的体验
+### 优化
+- 完全重写了前端，更优雅的缓动效果
+- 不再依赖 bootstrap，加载更快啦
+- 改为使用官方 php、nginx 包
+- 从本地存储获取图片时不再重复检查完整性
+- `background_color` 配置项现在支持[更多种颜色](https://developer.mozilla.org/zh-CN/docs/Web/CSS/background-color)了
+### 修复
+- 部分环境变量在一些情况下无法被正常获取的问题
+- 定时任务实际上是一小时执行一次，而非文档说的半小时一次
+### 其他
+- 由于不再依赖 bs，去除 `static_cdn` 配置项
+- 删除已经失效的 `Pngcm`、`Tsesze` 图床
+- Docker 镜像迁移至 [ghcr.io](https://github.com/mokeyjay/Pixiv-daily-ranking-widget/pkgs/container/pixiv-daily-ranking-widget)
+- Docker 镜像时区默认为上海
+
 ## 5.2
 ### 新增
 - 支持 Docker 部署（感谢 @hujingnb ）

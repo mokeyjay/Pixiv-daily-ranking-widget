@@ -1,0 +1,66 @@
+package config
+
+import (
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func load(env map[string]string) (*Config, error) {
+	return Load(func(name string) string { return env[name] })
+}
+
+func TestDefaults(t *testing.T) {
+	c, err := load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Limit != 50 || !c.Service || !c.Compress || !c.ClearOverdue || c.BackgroundColor != "transparent" ||
+		c.RefreshInterval != 30*time.Minute || !slices.Equal(c.ImageHosting, []string{"local"}) || c.LogLevel != slog.LevelInfo {
+		t.Errorf("默认值不符合预期: %+v", c)
+	}
+}
+
+func TestValues(t *testing.T) {
+	c, err := load(map[string]string{
+		"URL": "https://example.com/pixiv", "LIMIT": "10", "SERVICE": "False", "PROXY": "127.0.0.1:1080",
+		"IMAGE_HOSTING": " See, local,see", "SEE_TOKEN": "x", "LOG_LEVEL": "DEBUG", "BACKGROUND_COLOR": "rgba(0, 0, 0, .5)",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.URL != "https://example.com/pixiv/" || c.Limit != 10 || c.Service || c.Proxy.String() != "http://127.0.0.1:1080" ||
+		!slices.Equal(c.ImageHosting, []string{"see", "local"}) || c.LogLevel != slog.LevelDebug {
+		t.Errorf("解析结果不符合预期: %+v", c)
+	}
+}
+
+func TestInvalid(t *testing.T) {
+	for name, value := range map[string]string{
+		"LIMIT":            "501",
+		"SERVICE":          "maybe",
+		"RANKING_TYPE":     "novel",
+		"REFRESH_INTERVAL": "1s",
+		"URL":              "example.com",
+		"BACKGROUND_COLOR": "red;} body{display:none",
+		"HEADER_SCRIPT":    "<script>alert(1)</script>",
+		"IMAGE_HOSTING":    "catbox",
+		"LOG_LEVEL":        "loud",
+	} {
+		if _, err := load(map[string]string{name: value}); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q 应当报错并指出配置项，实际为 %v", name, value, err)
+		}
+	}
+	if _, err := load(map[string]string{"IMAGE_HOSTING": "see"}); err == nil || !strings.Contains(err.Error(), "SEE_TOKEN") {
+		t.Errorf("启用 see 却没有 token 时应当报错，实际为 %v", err)
+	}
+	if _, err := load(map[string]string{"PROXY": "ftp://user:secret@host"}); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("代理报错不应泄露密码，实际为 %v", err)
+	}
+	// 多个错误要一次性全部报告
+	if _, err := load(map[string]string{"LIMIT": "0", "URL": "x"}); !strings.Contains(err.Error(), "LIMIT") || !strings.Contains(err.Error(), "URL") {
+		t.Errorf("应当同时报告多个错误，实际为 %v", err)
+	}
+}
