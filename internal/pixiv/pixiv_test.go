@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -15,7 +16,7 @@ func newTestClient(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	c := New(nil)
+	c := New(nil, "")
 	c.baseURL = srv.URL
 	c.allowHost = func(host string) bool { return isPixivHost(host) || host == strings.TrimPrefix(srv.URL, "http://") }
 	return c
@@ -90,6 +91,126 @@ func TestRankingSkipsWithoutFilling(t *testing.T) {
 	}
 }
 
+func TestSession(t *testing.T) {
+	const session = "12345_abcdef"
+	hidden := `{"illust_id":2,"url":"https://s.pximg.net/common/images/limit_unviewable_s.png","rank":2}`
+	page := func(second string) string {
+		return fmt.Sprintf(`{"date":"20261223","next":false,"contents":[%s,%s,%s]}`, contents(1, 1), second, contents(3, 2))
+	}
+	for name, test := range map[string]struct {
+		configured string
+		invalid    func(w http.ResponseWriter)
+		want       string
+		requests   int
+	}{
+		"未配置": {"", nil, "[1 3]", 1},
+		"有效":  {session, nil, "[1 2 3]", 1},
+		"失效后跳转": {session, func(w http.ResponseWriter) {
+			w.Header().Set("Location", "http://www.pixiv.net/?return_to=x")
+			w.WriteHeader(302)
+		}, "[1 3]", 2},
+		"失效后换成访客会话": {session, func(w http.ResponseWriter) {
+			http.SetCookie(w, &http.Cookie{Name: "PHPSESSID", Value: "guest"})
+			io.WriteString(w, page(hidden))
+		}, "[1 3]", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requests := 0
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				cookie, _ := r.Cookie("PHPSESSID")
+				member := cookie != nil && cookie.Value == session
+				switch {
+				case r.URL.Path != "/ranking.php":
+					if len(r.Cookies()) > 0 {
+						t.Errorf("下载图片时不应携带 cookie: %v", r.Cookies())
+					}
+				case member && test.invalid != nil:
+					test.invalid(w)
+				case member:
+					// Pixiv 会原样重发有效的会话
+					http.SetCookie(w, &http.Cookie{Name: "PHPSESSID", Value: session})
+					io.WriteString(w, page(contents(2, 1)))
+				default:
+					io.WriteString(w, page(hidden))
+				}
+			})
+			c.session = test.configured
+			// limit 为 3，而第 4 名存在：无论是否缺少作品都不应补位
+			r, err := c.Ranking(context.Background(), "", 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ranks []int
+			for _, a := range r.Artworks {
+				ranks = append(ranks, a.Rank)
+			}
+			if fmt.Sprint(ranks) != test.want || requests != test.requests {
+				t.Errorf("应为 %s，实际为 %v；请求 %d 次", test.want, ranks, requests)
+			}
+			if _, err := c.Download(context.Background(), c.baseURL+"/a.jpg"); err != nil {
+				t.Error(err)
+			}
+			// 只有获取排行榜时才会用到会话
+			before := requests
+			c.guest = c.newSite()
+			if date, err := c.LatestDate(context.Background(), ""); err != nil || date != "2026-12-23" || requests != before+1 {
+				t.Errorf("检查日期异常: %s %v", date, err)
+			}
+		})
+	}
+}
+
+func TestSessionServerError(t *testing.T) {
+	requests := 0
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { requests++; w.WriteHeader(503) })
+	c.session = "1_a"
+	// 临时故障应当稍后重试，而不是当作会话失效、退回访客身份
+	if _, err := c.Ranking(context.Background(), "", 3); err == nil || requests != 1 {
+		t.Errorf("应当直接返回错误: %v，请求 %d 次", err, requests)
+	}
+}
+
+func TestSessionCookieScope(t *testing.T) {
+	c := New(nil, "1_a")
+	jar := c.newMember().Jar
+	for target, want := range map[string]int{
+		"https://www.pixiv.net/ranking.php": 1, "http://www.pixiv.net/": 0, "https://i.pximg.net/a.jpg": 0, "https://evil.example/": 0,
+	} {
+		u, _ := url.Parse(target)
+		if got := len(jar.Cookies(u)); got != want {
+			t.Errorf("访问 %s 时应当携带 %d 个 cookie，实际为 %d 个", target, want, got)
+		}
+	}
+	// 网站下发的同名 cookie 应当覆盖，而不是并存
+	u, _ := url.Parse("https://www.pixiv.net/")
+	jar.SetCookies(u, []*http.Cookie{{Name: "PHPSESSID", Value: "guest", Path: "/", Domain: ".pixiv.net", Secure: true}})
+	if got := jar.Cookies(u); len(got) != 1 || got[0].Value != "guest" {
+		t.Errorf("同名 cookie 未被覆盖: %v", got)
+	}
+}
+
+func TestBrowserHeaders(t *testing.T) {
+	var got *http.Request
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		fmt.Fprintf(w, `{"date":"20261223","next":false,"contents":[%s]}`, contents(1, 1))
+	})
+	if _, err := c.Ranking(context.Background(), "illust", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got.URL.RawQuery != "mode=daily&content=illust&format=json&p=1" || got.Header.Get("Sec-Fetch-Mode") != "cors" ||
+		!strings.HasSuffix(got.Referer(), "/ranking.php?mode=daily&content=illust") {
+		t.Errorf("排行榜请求与浏览器不一致: %s %v", got.URL, got.Header)
+	}
+	if _, err := c.Download(context.Background(), c.baseURL+"/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if got.Header.Get("Sec-Fetch-Dest") != "image" || got.Referer() != "https://www.pixiv.net/" {
+		t.Errorf("图片请求与浏览器不一致: %v", got.Header)
+	}
+}
+
 func TestRankingErrors(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"翻页时日期变化": func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +265,7 @@ func TestDownload(t *testing.T) {
 			t.Errorf("应当拒绝下载 %s", u)
 		}
 	}
-	if err := New(nil).checkImageURL("http://i.pximg.net/a.jpg"); err == nil {
+	if err := New(nil, "").checkImageURL("http://i.pximg.net/a.jpg"); err == nil {
 		t.Error("正式环境应当只接受 https")
 	}
 }

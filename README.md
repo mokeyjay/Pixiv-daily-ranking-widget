@@ -93,6 +93,7 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - 对象存储图床，支持 OSS、COS、R2 等所有兼容 S3 协议的服务
 - 新的数据接口 `/api/ranking`，旧接口继续可用
 - 健康检查接口 `/healthz`
+- `PIXIV_PHPSESSID` 配置项，可显示仅限登录用户查看的作品
 - 重写前端，优先适配移动端：滑动翻页跟手且首尾循环，手指触碰时显示排名、标题和作者，横向空间充裕时并排显示多个作品
 - 演示页可一键复制嵌入代码
 #### 优化

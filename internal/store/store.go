@@ -47,7 +47,8 @@ type Item struct {
 type State struct {
 	Date      string    `json:"date"`
 	Type      string    `json:"type"`
-	Limit     int       `json:"limit"` // 抓取时的数量上限，用于判断配置调大后是否需要重新抓取
+	Limit     int       `json:"limit"`             // 抓取时的数量上限，用于判断配置调大后是否需要重新抓取
+	Session   string    `json:"session,omitempty"` // 抓取时所用登录会话的摘要，用于判断更换后是否需要重新抓取
 	UpdatedAt time.Time `json:"updated_at"`
 	Items     []Item    `json:"items"`
 	Retired   []Retired `json:"retired,omitempty"` // 已下榜、等待从图床删除的图片

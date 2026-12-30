@@ -33,6 +33,7 @@ type Config struct {
 	RankingType     string        // 排行榜类型：空、illust、manga
 	RefreshInterval time.Duration // 检查更新的间隔
 	Proxy           *url.URL      // 访问 Pixiv 时使用的代理
+	Session         string        // Pixiv 登录会话，用于获取仅限登录用户查看的作品
 	Compress        bool          // 是否压缩缩略图
 	ClearOverdue    bool          // 是否清理过期图片
 	ImageHosting    []string      // 按优先级排列的图床
@@ -57,6 +58,9 @@ var (
 	// 背景色会原样写入 CSS，因此只放行颜色值会用到的字符。
 	colorPattern = regexp.MustCompile(`^[#a-zA-Z0-9(),.%/ -]{1,100}$`)
 
+	// 登录后的 PHPSESSID 由用户 ID 和随机字符组成，访客的则没有用户 ID。
+	sessionPattern = regexp.MustCompile(`^[0-9]+_[0-9A-Za-z_-]+$`)
+
 	s3PrefixPattern = regexp.MustCompile(`^[0-9A-Za-z_-]+(/[0-9A-Za-z_-]+)*$`)
 
 	// 旧版本支持、但已经失效的图床。单独列出以便给出明确的报错。
@@ -77,6 +81,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		RankingType:     l.str("RANKING_TYPE", ""),
 		RefreshInterval: l.duration("REFRESH_INTERVAL", 30*time.Minute, time.Minute),
 		Proxy:           l.proxy("PROXY"),
+		Session:         l.str("PIXIV_PHPSESSID", ""),
 		Compress:        l.boolean("COMPRESS", true),
 		ClearOverdue:    l.boolean("CLEAR_OVERDUE", true),
 		ImageHosting:    l.list("IMAGE_HOSTING", []string{HostLocal}),
@@ -89,6 +94,10 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if !slices.Contains([]string{"", "illust", "manga"}, c.RankingType) {
 		l.fail("RANKING_TYPE", "必须为空、illust 或 manga")
+	}
+	if c.Session != "" && !sessionPattern.MatchString(c.Session) {
+		// 不能输出它的值，以免泄露到日志中
+		l.fail("PIXIV_PHPSESSID", "格式不正确。应当是登录 Pixiv 后名为 PHPSESSID 的 cookie 的值，形如 12345_abcdef")
 	}
 	if strings.Contains(strings.ToLower(c.HeaderScript), "</script") {
 		l.fail("HEADER_SCRIPT", "只填写 js 内容，不要包含 <script> 标签")

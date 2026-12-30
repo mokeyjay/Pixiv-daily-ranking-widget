@@ -92,7 +92,7 @@ func setup() (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &app{cfg, st, refresher.New(cfg, st, pixiv.New(cfg.Proxy), hosts)}, nil
+	return &app{cfg, st, refresher.New(cfg, st, pixiv.New(cfg.Proxy, cfg.Session), hosts)}, nil
 }
 
 func serve(ctx context.Context) error {

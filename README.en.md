@@ -93,6 +93,7 @@ docker run -d --name pixiv -p 80:80 -v pixiv-data:/data ghcr.io/mokeyjay/pixiv-d
 - Object storage as an image host, supporting any S3-compatible service
 - New API endpoint `/api/ranking`. The old ones still work
 - Health check endpoint `/healthz`
+- `PIXIV_PHPSESSID` option to show login-only artworks
 - Mobile-first front end: swiping follows your finger and loops endlessly, the rank, title and author appear on touch, and several artworks are shown side by side when there is enough horizontal space
 - Copy the embed code from the demo page with one click
 #### Optimizations

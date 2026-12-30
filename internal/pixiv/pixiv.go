@@ -6,23 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const (
-	defaultBaseURL = "https://www.pixiv.net"
-	referer        = "https://www.pixiv.net/ranking.php?mode=daily"
-	userAgent      = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
-
-	maxRankingBytes = 5 << 20
-	maxImageBytes   = 20 << 20
-	maxPages        = 10
-)
+const maxPages = 10
 
 // JST 是 Pixiv 排行榜日期所用的时区。
 var JST = time.FixedZone("JST", 9*60*60)
@@ -49,52 +40,9 @@ type Ranking struct {
 	Artworks []Artwork
 }
 
-// StatusError 表示服务器返回了非 200 状态码。
-type StatusError struct{ Code int }
-
-func (e *StatusError) Error() string { return fmt.Sprintf("HTTP 状态码 %d", e.Code) }
-
-// Client 是 Pixiv 客户端。
-type Client struct {
-	http      *http.Client
-	baseURL   string
-	allowHost func(host string) bool
-}
-
-// New 创建客户端。proxy 为 nil 时沿用 HTTP_PROXY 等标准环境变量。
-func New(proxy *url.URL) *Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if proxy != nil {
-		transport.Proxy = http.ProxyURL(proxy)
-	}
-	c := &Client{baseURL: defaultBaseURL, allowHost: isPixivHost}
-	c.http = &http.Client{
-		Transport: transport,
-		Timeout:   60 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 {
-				return errors.New("重定向次数过多")
-			}
-			if !c.allowHost(req.URL.Host) {
-				return fmt.Errorf("拒绝重定向到 %s", req.URL.Host)
-			}
-			return nil
-		},
-	}
-	return c
-}
-
-func isPixivHost(host string) bool {
-	return host == "www.pixiv.net" || isImageHost(host)
-}
-
-func isImageHost(host string) bool {
-	return host == "pximg.net" || strings.HasSuffix(host, ".pximg.net")
-}
-
 // LatestDate 返回当前最新一期排行榜的日期。
 func (c *Client) LatestDate(ctx context.Context, rankingType string) (string, error) {
-	p, err := c.page(ctx, rankingType, 1)
+	p, err := c.page(ctx, c.guest, rankingType, 1)
 	if err != nil {
 		return "", err
 	}
@@ -102,14 +50,28 @@ func (c *Client) LatestDate(ctx context.Context, rankingType string) (string, er
 }
 
 // Ranking 读取排行榜前 limit 名。无法查看的作品会被跳过，但不会用 limit 名以后的作品补位，
-// 因此数量可能略少于 limit。
+// 因此数量可能略少于 limit。配置了登录会话时会携带它，失效则退回访客身份。
 func (c *Client) Ranking(ctx context.Context, rankingType string, limit int) (*Ranking, error) {
+	if c.session != "" {
+		ranking, err := c.ranking(ctx, c.newMember(), rankingType, limit)
+		if !errors.Is(err, errSession) {
+			return ranking, err
+		}
+		if ranking, err = c.ranking(ctx, c.guest, rankingType, limit); err == nil {
+			slog.Warn("PIXIV_PHPSESSID 已失效，本次以访客身份获取排行榜，仅限登录用户查看的作品会缺失。请更换后重启")
+		}
+		return ranking, err
+	}
+	return c.ranking(ctx, c.guest, rankingType, limit)
+}
+
+func (c *Client) ranking(ctx context.Context, site *http.Client, rankingType string, limit int) (*Ranking, error) {
 	ranking := &Ranking{}
 	seen := map[int64]bool{}
 
 	done := false
 	for n := 1; n <= maxPages && !done; n++ {
-		p, err := c.page(ctx, rankingType, n)
+		p, err := c.page(ctx, site, rankingType, n)
 		if err != nil {
 			return nil, err
 		}
@@ -152,13 +114,8 @@ type page struct {
 	hasNext  bool
 }
 
-func (c *Client) page(ctx context.Context, rankingType string, n int) (*page, error) {
-	query := url.Values{"mode": {"daily"}, "format": {"json"}, "p": {strconv.Itoa(n)}}
-	if rankingType != "" {
-		query.Set("content", rankingType)
-	}
-
-	body, err := c.get(ctx, c.baseURL+"/ranking.php?"+query.Encode(), maxRankingBytes)
+func (c *Client) page(ctx context.Context, site *http.Client, rankingType string, n int) (*page, error) {
+	body, err := c.getRanking(ctx, site, rankingType, n)
 	if err != nil {
 		return nil, fmt.Errorf("读取排行榜第 %d 页: %w", n, err)
 	}
@@ -207,7 +164,7 @@ func (c *Client) parsePage(body []byte) (*page, error) {
 	}
 	for _, item := range raw.Contents {
 		// 个别作品数据异常时跳过它，而不是让整个排行榜失败。
-		// 已被删除或设为不可见的作品，图片会是 /common/images/ 下的占位图。
+		// 已被删除、或仅限登录用户查看的作品，图片会是 /common/images/ 下的占位图。
 		if item.ID <= 0 || c.checkImageURL(item.URL) != nil || strings.Contains(item.URL, "/common/images/") {
 			continue
 		}
@@ -227,53 +184,6 @@ func (c *Client) parsePage(body []byte) (*page, error) {
 		})
 	}
 	return p, nil
-}
-
-// Download 下载一张缩略图。
-func (c *Client) Download(ctx context.Context, imageURL string) ([]byte, error) {
-	if err := c.checkImageURL(imageURL); err != nil {
-		return nil, err
-	}
-	return c.get(ctx, imageURL, maxImageBytes)
-}
-
-func (c *Client) checkImageURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return errors.New("图片地址无法解析")
-	}
-	if !c.allowHost(u.Host) || (u.Scheme != "https" && c.baseURL == defaultBaseURL) {
-		return fmt.Errorf("图片地址不属于 Pixiv: %s", raw)
-	}
-	return nil
-}
-
-func (c *Client) get(ctx context.Context, target string, maxBytes int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Referer", referer)
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, &StatusError{Code: resp.StatusCode}
-	}
-	// 响应体短于 Content-Length 时，ReadAll 会返回 io.ErrUnexpectedEOF。
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(body)) > maxBytes {
-		return nil, fmt.Errorf("响应超过 %d 字节", maxBytes)
-	}
-	return body, nil
 }
 
 // ProxyURL 返回第三方反向代理的图片地址，可绕过 Pixiv 防盗链直接展示。

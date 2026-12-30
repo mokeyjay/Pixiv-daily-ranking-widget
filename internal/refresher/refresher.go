@@ -148,7 +148,8 @@ func (r *Refresher) Run(ctx context.Context) (err error) {
 // plan 判断这一轮要做什么。返回 nil 表示什么都不用做，
 // 否则返回新的排行榜，其中 Image 为空的条目需要处理图片。
 func (r *Refresher) plan(ctx context.Context, old *store.State) (*store.State, error) {
-	fetch := old == nil || old.Type != r.cfg.RankingType || old.Limit < r.cfg.Limit
+	session := pixiv.SessionID(r.cfg.Session)
+	fetch := old == nil || old.Type != r.cfg.RankingType || old.Limit < r.cfg.Limit || old.Session != session
 
 	// 排行榜在日本时间次日中午左右发布，拿到昨天的数据就不必再问了。
 	yesterday := r.now().In(pixiv.JST).AddDate(0, 0, -1).Format(time.DateOnly)
@@ -169,7 +170,7 @@ func (r *Refresher) plan(ctx context.Context, old *store.State) (*store.State, e
 		if err != nil {
 			return nil, err
 		}
-		next := &store.State{Date: ranking.Date, Type: r.cfg.RankingType, Limit: r.cfg.Limit}
+		next := &store.State{Date: ranking.Date, Type: r.cfg.RankingType, Limit: r.cfg.Limit, Session: session}
 		for _, artwork := range ranking.Artworks {
 			next.Items = append(next.Items, store.Item{Artwork: artwork})
 		}

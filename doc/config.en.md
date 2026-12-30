@@ -4,12 +4,13 @@ Everything is configured with environment variables, and all of them are optiona
 | Name | Default | Description |
 |---|---|---|
 | `URL` | Detected | Public address, e.g. `https://example.com/pixiv/`. Recommended when deployed under a sub-path of a reverse proxy |
-| `LIMIT` | `50` | Number of artworks to display and cache, 1-500. For example, `10` makes a Top 10. Artworks that Pixiv does not show publicly are skipped, so there may be slightly fewer |
+| `LIMIT` | `50` | Number of artworks to display and cache, 1-500. For example, `10` makes a Top 10. Artworks that cannot be viewed are skipped and not replaced by lower ranks, so there may be slightly fewer |
 | `RANKING_TYPE` | empty | Type of ranking. Empty for overall, `illust` for illustrations, `manga` for manga |
 | `BACKGROUND_COLOR` | `transparent` | Background color, any CSS color value |
 | `SERVICE` | `true` | Whether to provide external services. When `true`, anyone can temporarily change the background color and the number of artworks by URL parameters |
 | `IMAGE_HOSTING` | `local` | Image hosts, see below |
 | `PROXY` | empty | Proxy used to access Pixiv, e.g. `127.0.0.1:1080` or `socks5://127.0.0.1:1080`. Not used for uploading to image hosts |
+| `PIXIV_PHPSESSID` | empty | Login cookie of Pixiv, used to fetch login-only artworks, see below |
 | `COMPRESS` | `true` | Compress thumbnails to reduce the size by about 50% with almost no loss of quality |
 | `CLEAR_OVERDUE` | `true` | Automatically delete images that left the ranking more than 24 hours ago, both local and in object storage |
 | `REFRESH_INTERVAL` | `30m` | How often to check for updates, at least `1m`. No requests are made when the data is already up to date |
@@ -19,6 +20,14 @@ Everything is configured with environment variables, and all of them are optiona
 | `DATA_DIR` | `data` (`/data` in the image) | Data directory |
 
 > When `PROXY` is not set, standard environment variables such as `HTTPS_PROXY` and `NO_PROXY` are respected
+
+## Login-only artworks
+The ranking occasionally contains a few artworks that only logged-in users can view. They are skipped by default. To show them, log in to Pixiv in your browser, press `F12` to open the developer tools, find `PHPSESSID` under Application -> Cookies -> `https://www.pixiv.net`, and put its value in `PIXIV_PHPSESSID`
+
+- These artworks will then be shown to all visitors, which may be against the wishes of their authors. Please use your own judgment
+- It is equivalent to your login credentials, so keep it secret. Using a secondary account is recommended. It is only sent to `www.pixiv.net` when fetching the ranking, and never written to logs or data files
+- Logging out in the browser invalidates it. The ranking is then fetched as a guest and a warning is logged, without affecting other artworks
+- Restart the program after changing it. The ranking of the day is then fetched again immediately
 
 ## Image hosts
 | Name | Description |

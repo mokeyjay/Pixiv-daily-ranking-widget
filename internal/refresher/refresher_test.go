@@ -202,6 +202,14 @@ func TestConfigChangeTriggersFetch(t *testing.T) {
 	if s := f.run(t); s.Type != "manga" {
 		t.Errorf("更换类型后应当重新抓取: %+v", s)
 	}
+	for _, session := range []string{"1_a", "1_b", ""} {
+		before := f.src.rankings
+		f.cfg.Session = session
+		f.run(t)
+		if s := f.run(t); f.src.rankings != before+1 || strings.Contains(s.Session, "1_") {
+			t.Errorf("登录会话变更为 %q 后应当重新抓取一次，且不保存它的值: %d 次 %q", session, f.src.rankings-before, s.Session)
+		}
+	}
 }
 
 func TestRepairsMissingImages(t *testing.T) {
