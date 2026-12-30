@@ -17,6 +17,7 @@ body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", 
 }
 .slides::-webkit-scrollbar { display: none; }
 .slide {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -26,10 +27,8 @@ body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", 
   scroll-snap-stop: always;
 }
 .slide a {
-  position: relative;
   display: block;
   width: 100%;
-  overflow: hidden;
   color: #fff;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -44,7 +43,7 @@ img {
   background: rgba(128, 128, 128, .15);
 }
 
-/* 排名、标题和作者。鼠标移入或手指触碰时才显示 */
+/* 排名、标题和作者。固定在挂件底部，鼠标移入或手指触碰时才显示 */
 .info {
   position: absolute;
   inset: auto 0 0;
@@ -52,7 +51,9 @@ img {
   align-items: center;
   gap: 10px;
   padding: 40px 12px 12px;
-  background: linear-gradient(to top, rgba(0, 0, 0, .75), rgba(0, 0, 0, .5) 50%, transparent);
+  background: linear-gradient(to top, rgba(0, 0, 0, .4), transparent);
+  text-shadow: 0 0 3px rgba(0, 0, 0, .6), 0 1px 2px rgba(0, 0, 0, .5);
+  pointer-events: none;
   opacity: 0;
   transition: opacity .25s;
 }
