@@ -143,8 +143,7 @@ func (s *server) widget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page.CSS, page.JS = template.CSS(background+widgetCSS), template.JS(widgetJS)
-	items := state.Items[:min(limit, len(state.Items))]
-	page.Count = len(items)
+	items := state.Top(limit)
 	for i, item := range items {
 		page.Slides = append(page.Slides, slide{
 			Rank:     item.Rank,
@@ -215,7 +214,7 @@ func (s *server) ranking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, limit := s.options(r)
-	items := state.Items[:min(limit, len(state.Items))]
+	items := state.Top(limit)
 	base := s.publicURL(r)
 	data := make([]apiItem, 0, len(items))
 	for _, item := range items {

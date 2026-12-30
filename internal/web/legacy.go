@@ -63,7 +63,7 @@ func (s *server) legacyAPI(w http.ResponseWriter, itemURL func(store.Item) strin
 
 	// 旧版接口不支持 limit 参数，始终返回全部数据
 	result := legacyRanking{Date: state.Date}
-	for _, item := range state.Items[:min(s.cfg.Limit, len(state.Items))] {
+	for _, item := range state.Top(s.cfg.Limit) {
 		tags := item.Tags
 		if tags == nil {
 			tags = []string{}

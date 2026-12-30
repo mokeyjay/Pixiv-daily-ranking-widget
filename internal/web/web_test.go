@@ -58,7 +58,7 @@ func TestWidget(t *testing.T) {
 	}
 	for _, want := range []string{`src="images/1-ab.jpg"`, `data-src="https://cdn.example/2.jpg"`, `data-src="https://i.pixiv.re/3.jpg"`,
 		`width="1200" height="1600"`, `<span class="rank">7</span>`,
-		"https://www.pixiv.net/artworks/2", "Top3", "background-color: transparent;"} {
+		"https://www.pixiv.net/artworks/2", "Top50", "background-color: transparent;"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("页面缺少 %s", want)
 		}

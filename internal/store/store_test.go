@@ -46,6 +46,19 @@ func TestStateSharedBetweenProcesses(t *testing.T) {
 	}
 }
 
+func TestTop(t *testing.T) {
+	state := &State{}
+	for _, rank := range []int{2, 4, 5, 51} {
+		state.Items = append(state.Items, Item{Artwork: pixiv.Artwork{Rank: rank}})
+	}
+	// 数量不足时不用后面的名次补位，但至少返回一个
+	for n, want := range map[int]int{1: 1, 3: 1, 4: 2, 50: 3, 51: 4, 500: 4} {
+		if got := len(state.Top(n)); got != want {
+			t.Errorf("Top(%d) 应当有 %d 个，实际为 %d 个", n, want, got)
+		}
+	}
+}
+
 func TestCorruptState(t *testing.T) {
 	for name, content := range map[string]string{"截断": `{"date":"2026-`, "空对象": `{}`, "空文件": ``} {
 		t.Run(name, func(t *testing.T) {

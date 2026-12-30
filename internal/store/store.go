@@ -53,6 +53,16 @@ type State struct {
 	Retired   []Retired `json:"retired,omitempty"` // 已下榜、等待从图床删除的图片
 }
 
+// Top 返回前 n 名。部分作品无法查看，因此数量可能少于 n，但至少会有一个。
+func (s *State) Top(n int) []Item {
+	for i, item := range s.Items {
+		if i > 0 && (i >= n || item.Rank > n) {
+			return s.Items[:i]
+		}
+	}
+	return s.Items
+}
+
 // Retired 是一张已下榜的图片。
 type Retired struct {
 	Image Ref       `json:"image"`

@@ -101,12 +101,14 @@ func (c *Client) LatestDate(ctx context.Context, rankingType string) (string, er
 	return p.date, nil
 }
 
-// Ranking 读取排行榜前 limit 名。
+// Ranking 读取排行榜前 limit 名。无法查看的作品会被跳过，但不会用 limit 名以后的作品补位，
+// 因此数量可能略少于 limit。
 func (c *Client) Ranking(ctx context.Context, rankingType string, limit int) (*Ranking, error) {
 	ranking := &Ranking{}
 	seen := map[int64]bool{}
 
-	for n := 1; n <= maxPages && len(ranking.Artworks) < limit; n++ {
+	done := false
+	for n := 1; n <= maxPages && !done; n++ {
 		p, err := c.page(ctx, rankingType, n)
 		if err != nil {
 			return nil, err
@@ -118,9 +120,19 @@ func (c *Client) Ranking(ctx context.Context, rankingType string, limit int) (*R
 			return nil, fmt.Errorf("读取期间排行榜由 %s 更新为 %s", ranking.Date, p.date)
 		}
 		for _, a := range p.artworks {
-			if !seen[a.ID] && len(ranking.Artworks) < limit {
-				seen[a.ID] = true
-				ranking.Artworks = append(ranking.Artworks, a)
+			if seen[a.ID] {
+				continue
+			}
+			// 前 limit 名全都无法查看时，至少保留一个作品
+			if len(ranking.Artworks) > 0 && a.Rank > limit {
+				done = true
+				break
+			}
+			seen[a.ID] = true
+			ranking.Artworks = append(ranking.Artworks, a)
+			if a.Rank >= limit || len(ranking.Artworks) >= limit {
+				done = true
+				break
 			}
 		}
 		if !p.hasNext {

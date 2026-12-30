@@ -4,7 +4,7 @@ Everything is configured with environment variables, and all of them are optiona
 | Name | Default | Description |
 |---|---|---|
 | `URL` | Detected | Public address, e.g. `https://example.com/pixiv/`. Recommended when deployed under a sub-path of a reverse proxy |
-| `LIMIT` | `50` | Number of artworks to display and cache, 1-500. For example, `10` makes a Top 10 |
+| `LIMIT` | `50` | Number of artworks to display and cache, 1-500. For example, `10` makes a Top 10. Artworks that Pixiv does not show publicly are skipped, so there may be slightly fewer |
 | `RANKING_TYPE` | empty | Type of ranking. Empty for overall, `illust` for illustrations, `manga` for manga |
 | `BACKGROUND_COLOR` | `transparent` | Background color, any CSS color value |
 | `SERVICE` | `true` | Whether to provide external services. When `true`, anyone can temporarily change the background color and the number of artworks by URL parameters |

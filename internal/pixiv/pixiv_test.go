@@ -64,6 +64,32 @@ func TestRankingPaging(t *testing.T) {
 	}
 }
 
+func TestRankingSkipsWithoutFilling(t *testing.T) {
+	hidden := func(rank int) string {
+		return fmt.Sprintf(`{"illust_id":%d,"url":"https://s.pximg.net/common/images/limit_unviewable_s.png","rank":%d}`, rank, rank)
+	}
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("p") == "1" { // 第 1、3、6 名无法查看
+			fmt.Fprintf(w, `{"date":"20261223","next":2,"contents":[%s,%s,%s,%s,%s]}`, hidden(1), contents(2, 1), hidden(3), contents(4, 2), hidden(6))
+			return
+		}
+		fmt.Fprintf(w, `{"date":"20261223","next":false,"contents":[%s]}`, contents(7, 3))
+	})
+	for limit, want := range map[int]string{1: "[2]", 3: "[2]", 4: "[2 4]", 5: "[2 4 5]", 6: "[2 4 5]", 8: "[2 4 5 7 8]", 50: "[2 4 5 7 8 9]"} {
+		r, err := c.Ranking(context.Background(), "", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ranks []int
+		for _, a := range r.Artworks {
+			ranks = append(ranks, a.Rank)
+		}
+		if got := fmt.Sprint(ranks); got != want {
+			t.Errorf("前 %d 名应为 %s，实际为 %s", limit, want, got)
+		}
+	}
+}
+
 func TestRankingErrors(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"翻页时日期变化": func(w http.ResponseWriter, r *http.Request) {
